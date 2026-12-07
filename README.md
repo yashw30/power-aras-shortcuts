@@ -12,4 +12,4 @@ Tampermonkey userscript with keyboard shortcuts for any Aras Innovator client.
 | Ctrl+I | New item of current ItemType |
 | Ctrl+Shift+S | Open search grid of current ItemType |
 
-Install: add `aras-shortcuts.user.js` in Tampermonkey. It only acts on pages whose top URL contains `/Client/`.
+Install: add `aras-shortcuts.user.js` (a small loader) in Tampermonkey. It fetches `output/compiled.js` from this repo, so edit that file to change behaviour. Only acts on pages whose top URL contains `/Client/`.

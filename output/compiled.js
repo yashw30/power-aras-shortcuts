@@ -1,0 +1,269 @@
+(function () {
+  'use strict';
+
+  // Only act inside an Aras Innovator client: the top window's URL contains /Client/.
+  try {
+    if (!/\/Client\//i.test(window.top.location.pathname)) return;
+  } catch (e) {
+    return;
+  }
+
+  // Exact data-id values (default and responsive form layouts) + exact label fallback.
+  const ACTIONS = {
+    edit:    { label: 'edit',    ids: ['itemview.itemcommandbar.default.edit'] },
+    done:    { label: 'done',    ids: ['itemview.itemcommandbar.default.done',
+                                       'itemview.itemcommandbar.responsive_form.done'] },
+    discard: { label: 'discard', ids: ['itemview.itemcommandbar.default.discard',
+                                       'itemview.itemcommandbar.responsive_form.discard'] },
+    promote: { label: 'promote', ids: ['itemview.itemcommandbar.default.promote'] }
+  };
+
+  function getDocs() {
+    const docs = [document];
+    try { if (window.top && window.top.document !== document) docs.push(window.top.document); } catch (e) {}
+    try { if (window.parent && window.parent.document !== document) docs.push(window.parent.document); } catch (e) {}
+    return docs;
+  }
+
+  function isUsable(btn) {
+    const visible = btn.offsetParent !== null || btn.getClientRects().length > 0;
+    return visible && btn.getAttribute('aria-disabled') !== 'true' && !btn.disabled;
+  }
+
+  // Find the visible, enabled toolbar button for ONE action. Matches by data-id first,
+  // then by exact title/text. Never matches a different action's button.
+  function findButton(action) {
+    const { label, ids } = ACTIONS[action];
+    for (const doc of getDocs()) {
+      for (const id of ids) {
+        for (const btn of doc.querySelectorAll('button[data-id="' + id + '"]')) {
+          if (isUsable(btn)) return btn;
+        }
+      }
+      for (const btn of doc.querySelectorAll('aras-toolbar button')) {
+        const dataId = (btn.getAttribute('data-id') || '').toLowerCase();
+        const title = (btn.getAttribute('title') || '').trim().toLowerCase();
+        const text = (btn.textContent || '').trim().toLowerCase();
+        // skip buttons that belong to another action
+        const other = Object.keys(ACTIONS).some(function (k) {
+          return k !== action && dataId && ACTIONS[k].ids.indexOf(btn.getAttribute('data-id')) !== -1;
+        });
+        if (other) continue;
+        if ((title === label || text === label) && isUsable(btn)) return btn;
+      }
+    }
+    return null;
+  }
+
+  function blurActive() {
+    const seen = [];
+    (function walk(w) {
+      try {
+        if (!w || seen.indexOf(w) !== -1) return;
+        seen.push(w);
+        const a = w.document.activeElement;
+        if (a && a.blur && a !== w.document.body) a.blur();
+        for (let i = 0; i < w.frames.length; i++) walk(w.frames[i]);
+      } catch (e) {}
+    })(window.top);
+  }
+
+  function run(e, action) {
+    e.preventDefault();            // block the browser's own shortcut on Aras pages only
+    e.stopImmediatePropagation();
+    if (e.repeat) return;          // holding the keys must not fire twice
+    const btn = findButton(action);
+    if (btn) {
+      // A real mouse click first moves focus off the field being edited, so Aras registers
+      // that field's change BEFORE the button runs. A scripted click does not, so do it here.
+      if (action === 'discard' || action === 'done') blurActive();
+      console.log('[aras-shortcuts]', action, '->', btn.getAttribute('data-id') || btn.title);
+      setTimeout(function () { btn.click(); }, 0);
+    }
+  }
+
+
+  // ---- Ctrl+C: copy the open item's ID (only when no text is selected) ----
+
+  // Is the user copying real text? Then leave the browser's normal copy alone.
+  function hasTextSelection() {
+    const sel = window.getSelection && window.getSelection();
+    if (sel && String(sel).length > 0) return true;
+    const a = document.activeElement;
+    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') &&
+        typeof a.selectionStart === 'number' && a.selectionStart !== a.selectionEnd) return true;
+    return false;
+  }
+
+  function idFromWindow(w) {
+    try { if (w.document && w.document.thisItem && w.document.thisItem.getID) return w.document.thisItem.getID(); } catch (e) {}
+    try { if (typeof w.getItem === 'function') { const n = w.getItem(); if (n && n.getAttribute) return n.getAttribute('id'); } } catch (e) {}
+    return null;
+  }
+
+  // Current window first (the form frame), then its parents, then visible iframes of the top window.
+  function findItemId() {
+    let w = window;
+    for (let i = 0; i < 6 && w; i++) {
+      const id = idFromWindow(w);
+      if (id) return id;
+      if (w === w.parent) break;
+      w = w.parent;
+    }
+    try {
+      for (const f of window.top.document.querySelectorAll('iframe')) {
+        const visible = f.offsetParent !== null || f.getClientRects().length > 0;
+        if (!visible) continue;
+        const id = idFromWindow(f.contentWindow);
+        if (id) return id;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  // navigator.clipboard needs https, and Aras is often plain http, so use execCommand.
+  function copyText(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+    return ok;
+  }
+
+  function toast(msg) {
+    const d = document.createElement('div');
+    d.textContent = msg;
+    d.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;background:#222;color:#fff;' +
+      'padding:8px 12px;border-radius:4px;font:13px sans-serif;opacity:.95';
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 1500);
+  }
+
+  function copyItemId(e) {
+    if (hasTextSelection()) return;          // normal text copy: do nothing
+    const id = findItemId();
+    if (!id) return;                         // no item found: let the browser handle it
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (copyText(id)) { console.log('[aras-shortcuts] copied item id', id); toast('Copied ID: ' + id); }
+  }
+
+
+  // ---- Ctrl+I: create a new item of the current item type ----
+
+  function typeFromWindow(w) {
+    try { if (w.document && w.document.thisItem && w.document.thisItem.getType) return w.document.thisItem.getType(); } catch (e) {}
+    try { if (typeof w.getItem === 'function') { const n = w.getItem(); if (n && n.getAttribute) return n.getAttribute('type'); } } catch (e) {}
+    // inside an item search grid frame
+    try { if (typeof w.itemTypeName === 'string' && w.itemTypeName) return w.itemTypeName; } catch (e) {}
+    return null;
+  }
+
+  // Same search order as findItemId: this frame, its parents, then visible iframes of the top window.
+  function findItemTarget() {
+    function probe(w) { const t = typeFromWindow(w); return t ? { type: t, win: w } : null; }
+    let w = window;
+    for (let i = 0; i < 6 && w; i++) {
+      const r = probe(w);
+      if (r) return r;
+      if (w === w.parent) break;
+      w = w.parent;
+    }
+    try {
+      for (const f of window.top.document.querySelectorAll('iframe')) {
+        const visible = f.offsetParent !== null || f.getClientRects().length > 0;
+        if (!visible) continue;
+        const r = probe(f.contentWindow);
+        if (r) return r;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function findArasObject() {
+    let w = window;
+    for (let i = 0; i < 8 && w; i++) {
+      try { if (w.aras && typeof w.aras.uiNewItemEx === 'function') return w.aras; } catch (e) {}
+      if (w === w.parent) break;
+      w = w.parent;
+    }
+    try { if (window.top.aras && typeof window.top.aras.uiNewItemEx === 'function') return window.top.aras; } catch (e) {}
+    return null;
+  }
+
+  function newItem(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    // 1) In a search grid the toolbar has "New <ItemType>": click it if it is visible and enabled.
+    for (const doc of getDocs()) {
+      for (const btn of doc.querySelectorAll('button[data-id="searchview.commandbar.default.new"]')) {
+        if (isUsable(btn)) {
+          console.log('[aras-shortcuts] new item ->', btn.title || btn.textContent.trim());
+          btn.click();
+          return;
+        }
+      }
+    }
+    // 2) An item is open: create a new item of the same type with the client's own function.
+    const target = findItemTarget();
+    const a = findArasObject();
+    if (target && a) {
+      console.log('[aras-shortcuts] new item of type', target.type);
+      a.uiNewItemEx(target.type);
+    }
+  }
+
+
+  // ---- Ctrl+Shift+S: open the search grid of the current item type ----
+
+  function findWindowWith(prop, check) {
+    let w = window;
+    for (let i = 0; i < 8 && w; i++) {
+      try { if (w[prop] && check(w[prop])) return w[prop]; } catch (e) {}
+      if (w === w.parent) break;
+      w = w.parent;
+    }
+    try { if (window.top[prop] && check(window.top[prop])) return window.top[prop]; } catch (e) {}
+    return null;
+  }
+
+  function openSearchGrid(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    const target = findItemTarget();
+    const a = findWindowWith('aras', function (x) { return typeof x.getItemTypeId === 'function'; });
+    const tabs = findWindowWith('arasTabs', function (x) { return typeof x.openSearch === 'function'; });
+    if (!target || !a || !tabs) return;
+    const typeId = a.getItemTypeId(target.type);
+    if (!typeId) return;
+    console.log('[aras-shortcuts] search grid of', target.type);
+    tabs.openSearch(typeId);
+  }
+
+  // Physical key code when the browser provides it; otherwise the typed character.
+  function isKey(e, letter) {
+    if (e.code) return e.code === 'Key' + letter.toUpperCase();
+    return (e.key || '').toLowerCase() === letter;
+  }
+
+  function onKeyDown(e) {
+    if (!e.ctrlKey || e.altKey || e.metaKey) return;
+    if (isKey(e, 'e') && !e.shiftKey) return run(e, 'edit');
+    if (isKey(e, 'd') && !e.shiftKey) return run(e, 'done');
+    if (isKey(e, 'd') &&  e.shiftKey) return run(e, 'discard');
+    if (isKey(e, 'p') && !e.shiftKey) return run(e, 'promote');
+    if (isKey(e, 'c') && !e.shiftKey) return copyItemId(e);
+    if (isKey(e, 'i') && !e.shiftKey) return newItem(e);
+    if (isKey(e, 's') &&  e.shiftKey) return openSearchGrid(e);
+  }
+
+  window.addEventListener('keydown', onKeyDown, true);
+})();
