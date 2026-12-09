@@ -338,39 +338,55 @@
 
   function isShown(el) { return el.offsetParent !== null || el.getClientRects().length > 0; }
 
-  // The relationship tab bar lives in the item window's "relationships" frame, not in the top
-  // window (that holds the main tabs). Look through every frame for a visible tab list.
+  // The relationship tabs (BOM, Documents, ...) sit in the item window's relationship accordion,
+  // in a frame below the top window. The form's own tab ("Part") is a different tab list.
   function findRelTabs() {
     const seen = [];
-    let best = null;
+    let found = null;
     (function walk(w) {
       try {
-        if (!w || seen.indexOf(w) !== -1) return;
+        if (!w || found || seen.indexOf(w) !== -1) return;
         seen.push(w);
         if (w !== window.top) {
-          const tabs = Array.prototype.filter.call(w.document.querySelectorAll('[role="tab"]'), isShown);
-          if (tabs.length > 1 && (!best || w.name === 'relationships')) best = tabs;
+          const tabs = Array.prototype.filter.call(
+            w.document.querySelectorAll('.aras-item-view__relationship-accordion [role="tab"]'), isShown);
+          if (tabs.length > 1) { found = tabs; return; }
         }
         for (let i = 0; i < w.frames.length; i++) walk(w.frames[i]);
       } catch (err) {}
     })(window.top);
-    return best;
+    return found;
   }
 
   function switchRelTab(e, step) {
     const tabs = findRelTabs();
     if (!tabs) return;
-    let cur = -1;
+    const sel = [];
     for (let i = 0; i < tabs.length; i++) {
-      if (tabs[i].getAttribute('aria-selected') === 'true' || /(active|selected)/.test(tabs[i].className)) { cur = i; break; }
+      if (tabs[i].getAttribute('aria-selected') === 'true') sel.push(i);
+    }
+    // where we last went; used when the page marks none or several tabs as selected
+    const mem = lastRel && lastRel.n === tabs.length && lastRel.i < tabs.length ? lastRel.i : -1;
+    let cur = -1;
+    if (sel.length === 1) cur = sel[0];
+    else if (sel.length > 1) cur = sel.indexOf(mem) !== -1 ? mem : sel[sel.length - 1];
+    else if (mem !== -1) cur = mem;
+    else if (!tabs.some(function (t) { return t.hasAttribute('aria-selected'); })) {
+      // class guess only if the tabs carry no aria-selected at all
+      for (let i = 0; i < tabs.length; i++) {
+        if (/(^|[\s_-])(active|selected)(\s|$)/.test(tabs[i].className)) { cur = i; break; }
+      }
     }
     if (cur < 0) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const next = tabs[(cur + step + tabs.length) % tabs.length];
-    console.log('[aras-shortcuts] relationship tab ->', (next.textContent || '').trim());
+    const idx = (cur + step + tabs.length) % tabs.length;
+    const next = tabs[idx];
+    lastRel = { i: idx, n: tabs.length };
+    console.log('[aras-shortcuts] relationship tab', cur + 1, '->', idx + 1, 'of', tabs.length, (next.textContent || '').trim(), '(aria-selected on', sel.length, ')');
     next.click();
   }
+  let lastRel = null;
 
 
   // ---- Ctrl+Shift+A: open the Nash (AML) tool in a new browser tab ----
