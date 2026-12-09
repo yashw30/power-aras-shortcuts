@@ -406,26 +406,33 @@
 
 
   // ---- Ctrl+/ : cheat-sheet of all shortcuts (Esc or Ctrl+/ again to close) ----
+  // Each shortcut can be switched on/off and re-bound to another key from the cheat-sheet; both are remembered.
 
-  // [id, keys, description]. Each can be switched on/off from the cheat-sheet; the choice is remembered.
+  // [id, default keys, description, action]
   const SHORTCUTS = [
-    ['edit', 'Ctrl+E', 'Edit'],
-    ['done', 'Ctrl+D', 'Done'],
-    ['discard', 'Ctrl+Shift+D', 'Discard'],
-    ['promote', 'Ctrl+P', 'Promote'],
-    ['copyid', 'Ctrl+C', 'Copy item ID (nothing selected)'],
-    ['newitem', 'Ctrl+I', 'New item of current type'],
-    ['itemtype', 'Ctrl+Shift+I', 'Open the ItemType'],
-    ['searchgrid', 'Ctrl+Shift+S', 'Open search grid'],
-    ['tabs', 'Ctrl+Left / Ctrl+Right', 'Previous / next tab'],
-    ['reltabs', 'Alt+Left / Alt+Right', 'Previous / next relationship tab'],
-    ['closetab', 'Alt+W', 'Close current tab'],
-    ['nash', 'Ctrl+Shift+A', 'Open Nash (AML tool)']
+    ['edit',       'Ctrl+E',       'Edit',                              function (e) { run(e, 'edit'); }],
+    ['done',       'Ctrl+D',       'Done',                              function (e) { run(e, 'done'); }],
+    ['discard',    'Ctrl+Shift+D', 'Discard',                           function (e) { run(e, 'discard'); }],
+    ['promote',    'Ctrl+P',       'Promote',                           function (e) { run(e, 'promote'); }],
+    ['copyid',     'Ctrl+C',       'Copy item ID (nothing selected)',   function (e) { copyItemId(e); }],
+    ['newitem',    'Ctrl+I',       'New item of current type',          function (e) { newItem(e); }],
+    ['itemtype',   'Ctrl+Shift+I', 'Open the ItemType',                 function (e) { openItemType(e); }],
+    ['searchgrid', 'Ctrl+Shift+S', 'Open search grid',                  function (e) { openSearchGrid(e); }],
+    ['tabprev',    'Ctrl+Left',    'Previous tab',                      function (e) { switchTab(e, -1); }],
+    ['tabnext',    'Ctrl+Right',   'Next tab',                          function (e) { switchTab(e, 1); }],
+    ['relprev',    'Alt+Left',     'Previous relationship tab',         function (e) { switchRelTab(e, -1); }],
+    ['relnext',    'Alt+Right',    'Next relationship tab',             function (e) { switchRelTab(e, 1); }],
+    ['closetab',   'Alt+W',        'Close current tab',                 function (e) { closeTab(e); }],
+    ['nash',       'Ctrl+Shift+A', 'Open Nash (AML tool)',              function (e) { openNash(e); }]
   ];
+  const HELP_KEYS = 'Ctrl+/';
 
   // Off until the user turns it on from the cheat-sheet.
   const DEFAULT_OFF = { itemtype: true };
+  // Earlier versions stored one switch for each pair.
+  const PREF_ALIAS = { tabprev: 'tabs', tabnext: 'tabs', relprev: 'reltabs', relnext: 'reltabs' };
   const PREFS_KEY = 'aras-shortcuts-prefs';
+  const KEYS_KEY = 'aras-shortcuts-keys';
 
   function storage() {
     try { return window.top.localStorage; } catch (err) {}
@@ -433,22 +440,71 @@
     return null;
   }
 
-  function loadPrefs() {
-    try { return JSON.parse(storage().getItem(PREFS_KEY)) || {}; } catch (err) { return {}; }
+  function loadJson(key) {
+    try { return JSON.parse(storage().getItem(key)) || {}; } catch (err) { return {}; }
   }
 
+  function saveJson(key, obj) {
+    try { storage().setItem(key, JSON.stringify(obj)); } catch (err) {}
+  }
+
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
   function isEnabled(id) {
-    const p = loadPrefs();
-    return Object.prototype.hasOwnProperty.call(p, id) ? !!p[id] : !DEFAULT_OFF[id];
+    const p = loadJson(PREFS_KEY);
+    if (has(p, id)) return !!p[id];
+    if (PREF_ALIAS[id] && has(p, PREF_ALIAS[id])) return !!p[PREF_ALIAS[id]];
+    return !DEFAULT_OFF[id];
   }
 
   function setEnabled(id, on) {
-    const p = loadPrefs();
+    const p = loadJson(PREFS_KEY);
     p[id] = !!on;
-    try { storage().setItem(PREFS_KEY, JSON.stringify(p)); } catch (err) {}
+    saveJson(PREFS_KEY, p);
+  }
+
+  // The keys a shortcut currently answers to: the user's choice, else the default.
+  function bindingOf(id) {
+    const k = loadJson(KEYS_KEY);
+    if (has(k, id) && k[id]) return k[id];
+    for (let i = 0; i < SHORTCUTS.length; i++) if (SHORTCUTS[i][0] === id) return SHORTCUTS[i][1];
+    return '';
+  }
+
+  function setBinding(id, combo) {
+    const k = loadJson(KEYS_KEY);
+    k[id] = combo;
+    saveJson(KEYS_KEY, k);
+  }
+
+  function resetBinding(id) {
+    const k = loadJson(KEYS_KEY);
+    delete k[id];
+    saveJson(KEYS_KEY, k);
+  }
+
+  const KEY_NAMES = { ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down', ' ': 'Space' };
+
+  // Turns a key event into text such as "Ctrl+Shift+E"; null for a bare modifier key.
+  function comboOf(e) {
+    const k = e.key;
+    if (k === 'Control' || k === 'Shift' || k === 'Alt' || k === 'Meta') return null;
+    let name;
+    const code = e.code || '';
+    if (/^Key[A-Z]$/.test(code)) name = code.charAt(3);
+    else if (/^Digit[0-9]$/.test(code)) name = code.charAt(5);
+    else if (code === 'Slash') name = '/';
+    else if (KEY_NAMES[k]) name = KEY_NAMES[k];
+    else if (k && k.length === 1) name = k.toUpperCase();
+    else name = k;
+    if (!name) return null;
+    return (e.ctrlKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey ? 'Shift+' : '') +
+      (e.metaKey ? 'Meta+' : '') + name;
   }
 
   const HELP_ID = 'aras-shortcuts-help';
+  let capture = null;   // { id, msg } while the cheat-sheet waits for a new key press
+  let helpMsg = '';
 
   function helpDoc() {
     try { return window.top.document; } catch (err) { return document; }
@@ -457,8 +513,36 @@
   function helpOpen() { return !!helpDoc().getElementById(HELP_ID); }
 
   function closeHelp() {
+    capture = null;
+    helpMsg = '';
     const el = helpDoc().getElementById(HELP_ID);
     if (el) el.remove();
+  }
+
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function renderHelp() {
+    const panel = helpDoc().getElementById(HELP_ID + '-panel');
+    if (!panel) return;
+    const btn = 'font:inherit;min-width:130px;padding:2px 8px;border:1px solid #aaa;border-radius:4px;background:#f4f4f4;cursor:pointer';
+    const rows = SHORTCUTS.map(function (s) {
+      const id = s[0];
+      const cur = bindingOf(id);
+      const custom = cur !== s[1];
+      const waiting = capture && capture.id === id;
+      return '<tr><td style="padding:3px 10px 3px 0"><input type="checkbox" data-id="' + id + '"' +
+        (isEnabled(id) ? ' checked' : '') + '></td>' +
+        '<td style="padding:3px 12px 3px 0"><button data-key="' + id + '" title="Click, then press the new keys" style="' + btn +
+        (waiting ? ';background:#ffefb0;border-color:#c90' : '') + (custom ? ';font-weight:bold' : '') + '">' +
+        (waiting ? 'Press keys…' : esc(cur)) + '</button></td>' +
+        '<td style="padding:3px 12px 3px 0">' + s[2] + '</td>' +
+        '<td>' + (custom ? '<a href="#" data-reset="' + id + '" title="Back to ' + esc(s[1]) + '" style="text-decoration:none">reset</a>' : '') + '</td></tr>';
+    }).join('') +
+      '<tr><td></td><td style="padding:3px 12px 3px 0"><b>' + HELP_KEYS + '</b></td><td colspan="2">This cheat-sheet</td></tr>';
+    panel.innerHTML = '<div style="font-size:15px;font-weight:bold;margin-bottom:8px">Aras Power Shortcuts</div>' +
+      '<table>' + rows + '</table>' +
+      '<div style="margin-top:8px;min-height:16px;color:#b00020">' + esc(helpMsg) + '</div>' +
+      '<div style="margin-top:4px;color:#777">Tick to turn a shortcut on or off. Click a key box, then press the new keys to change it (Esc cancels).<br>Changes are saved automatically. Esc or click outside to close.</div>';
   }
 
   function toggleHelp(e) {
@@ -471,44 +555,53 @@
     box.id = HELP_ID;
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);' +
       'display:flex;align-items:center;justify-content:center;font:13px sans-serif';
-    const rows = SHORTCUTS.map(function (s) {
-      return '<tr><td style="padding:4px 10px 4px 0"><input type="checkbox" data-id="' + s[0] + '"' +
-        (isEnabled(s[0]) ? ' checked' : '') + '></td><td style="padding:4px 16px 4px 0"><b>' + s[1] +
-        '</b></td><td>' + s[2] + '</td></tr>';
-    }).join('') + '<tr><td></td><td style="padding:4px 16px 4px 0"><b>Ctrl+/</b></td><td>This cheat-sheet</td></tr>';
-    box.innerHTML = '<div style="background:#fff;color:#222;padding:18px 24px;border-radius:6px;' +
-      'box-shadow:0 4px 24px rgba(0,0,0,.4)"><div style="font-size:15px;font-weight:bold;margin-bottom:8px">' +
-      'Aras Power Shortcuts</div><table>' + rows + '</table>' +
-      '<div style="margin-top:8px;color:#777">Tick a shortcut to turn it on, untick to turn it off (saved automatically).<br>Esc or click outside to close</div></div>';
-    box.addEventListener('click', function (ev) { if (ev.target === box) box.remove(); });
+    box.innerHTML = '<div id="' + HELP_ID + '-panel" style="background:#fff;color:#222;padding:18px 24px;border-radius:6px;' +
+      'box-shadow:0 4px 24px rgba(0,0,0,.4);max-height:90vh;overflow:auto"></div>';
+    box.addEventListener('click', function (ev) {
+      const t = ev.target;
+      if (t === box) { closeHelp(); return; }
+      const attr = t && t.getAttribute ? t.getAttribute.bind(t) : null;
+      if (!attr) return;
+      if (attr('data-key')) { capture = { id: attr('data-key') }; helpMsg = ''; renderHelp(); }
+      else if (attr('data-reset')) { ev.preventDefault(); resetBinding(attr('data-reset')); capture = null; helpMsg = ''; renderHelp(); }
+    });
     box.addEventListener('change', function (ev) {
       const id = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-id');
       if (id) setEnabled(id, ev.target.checked);
     });
     doc.body.appendChild(box);
+    renderHelp();
+  }
+
+  // The next key press while a key box is waiting becomes that shortcut's keys.
+  function captureKey(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { capture = null; helpMsg = ''; return renderHelp(); }
+    const combo = comboOf(e);
+    if (!combo) return;                       // only a modifier so far: keep waiting
+    if (!e.ctrlKey && !e.altKey && !e.metaKey) { helpMsg = 'Use Ctrl, Alt or Meta together with another key.'; return renderHelp(); }
+    if (combo === HELP_KEYS) { helpMsg = combo + ' is reserved for this cheat-sheet.'; return renderHelp(); }
+    for (let i = 0; i < SHORTCUTS.length; i++) {
+      const s = SHORTCUTS[i];
+      if (s[0] !== capture.id && bindingOf(s[0]) === combo) { helpMsg = combo + ' is already used by "' + s[2] + '".'; return renderHelp(); }
+    }
+    setBinding(capture.id, combo);
+    capture = null;
+    helpMsg = '';
+    renderHelp();
   }
 
   function onKeyDown(e) {
+    if (capture) return captureKey(e);
     if (e.key === 'Escape' && helpOpen()) { e.preventDefault(); e.stopImmediatePropagation(); return closeHelp(); }
-    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-      if (e.key === 'ArrowLeft')  return isEnabled('reltabs') && switchRelTab(e, -1);
-      if (e.key === 'ArrowRight') return isEnabled('reltabs') && switchRelTab(e, 1);
-      if (isKey(e, 'w')) return isEnabled('closetab') && closeTab(e);
-      return;
+    const combo = comboOf(e);
+    if (!combo) return;
+    if (combo === HELP_KEYS) return toggleHelp(e);
+    for (let i = 0; i < SHORTCUTS.length; i++) {
+      const s = SHORTCUTS[i];
+      if (isEnabled(s[0]) && bindingOf(s[0]) === combo) return s[3](e);
     }
-    if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) return toggleHelp(e);
-    if (e.ctrlKey && !e.altKey && !e.metaKey && e.shiftKey && isKey(e, 'a')) return isEnabled('nash') && openNash(e);
-    if (!e.ctrlKey || e.altKey || e.metaKey) return;
-    if (!e.shiftKey && e.key === 'ArrowLeft')  return isEnabled('tabs') && switchTab(e, -1);
-    if (!e.shiftKey && e.key === 'ArrowRight') return isEnabled('tabs') && switchTab(e, 1);
-    if (isKey(e, 'e') && !e.shiftKey) return isEnabled('edit') && run(e, 'edit');
-    if (isKey(e, 'd') && !e.shiftKey) return isEnabled('done') && run(e, 'done');
-    if (isKey(e, 'd') &&  e.shiftKey) return isEnabled('discard') && run(e, 'discard');
-    if (isKey(e, 'p') && !e.shiftKey) return isEnabled('promote') && run(e, 'promote');
-    if (isKey(e, 'c') && !e.shiftKey) return isEnabled('copyid') && copyItemId(e);
-    if (isKey(e, 'i') && !e.shiftKey) return isEnabled('newitem') && newItem(e);
-    if (isKey(e, 'i') &&  e.shiftKey) return isEnabled('itemtype') && openItemType(e);
-    if (isKey(e, 's') &&  e.shiftKey) return isEnabled('searchgrid') && openSearchGrid(e);
   }
 
   window.addEventListener('keydown', onKeyDown, true);

@@ -19,3 +19,7 @@ Tampermonkey userscript with keyboard shortcuts for any Aras Innovator client.
 | Ctrl+/ | Cheat-sheet where each shortcut can be switched on or off (saved in the browser; Ctrl+Shift+I is off by default) |
 
 Install: add `aras-shortcuts.user.js` (a small loader) in Tampermonkey. It fetches `output/compiled.js` from this repo, so edit that file to change behaviour. Only acts on pages whose top URL contains `/Client/`.
+
+## Changing the keys
+
+Press **Ctrl+/** to open the cheat-sheet. Click a key box (for example `Ctrl+E`), press the new combination, and it is saved. A changed key shows in bold with a **reset** link back to the default. The combination must include Ctrl, Alt or Meta, and cannot duplicate another shortcut or `Ctrl+/`. Keys are stored in the browser's localStorage (`aras-shortcuts-keys`).
