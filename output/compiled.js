@@ -361,17 +361,32 @@
   function switchRelTab(e, step) {
     const tabs = findRelTabs();
     if (!tabs) return;
-    let cur = -1;
+    const sel = [];
     for (let i = 0; i < tabs.length; i++) {
-      if (tabs[i].getAttribute('aria-selected') === 'true' || /(active|selected)/.test(tabs[i].className)) { cur = i; break; }
+      if (tabs[i].getAttribute('aria-selected') === 'true') sel.push(i);
+    }
+    // where we last went; used when the page marks none or several tabs as selected
+    const mem = lastRel && lastRel.n === tabs.length && lastRel.i < tabs.length ? lastRel.i : -1;
+    let cur = -1;
+    if (sel.length === 1) cur = sel[0];
+    else if (sel.length > 1) cur = sel.indexOf(mem) !== -1 ? mem : sel[sel.length - 1];
+    else if (mem !== -1) cur = mem;
+    else if (!tabs.some(function (t) { return t.hasAttribute('aria-selected'); })) {
+      // class guess only if the tabs carry no aria-selected at all
+      for (let i = 0; i < tabs.length; i++) {
+        if (/(^|[\s_-])(active|selected)(\s|$)/.test(tabs[i].className)) { cur = i; break; }
+      }
     }
     if (cur < 0) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    const next = tabs[(cur + step + tabs.length) % tabs.length];
-    console.log('[aras-shortcuts] relationship tab ->', (next.textContent || '').trim());
+    const idx = (cur + step + tabs.length) % tabs.length;
+    const next = tabs[idx];
+    lastRel = { i: idx, n: tabs.length };
+    console.log('[aras-shortcuts] relationship tab', cur + 1, '->', idx + 1, 'of', tabs.length, (next.textContent || '').trim(), '(aria-selected on', sel.length, ')');
     next.click();
   }
+  let lastRel = null;
 
 
   // ---- Ctrl+Shift+A: open the Nash (AML) tool in a new browser tab ----
