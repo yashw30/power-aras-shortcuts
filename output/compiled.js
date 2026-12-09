@@ -348,13 +348,45 @@
 
   // ---- Ctrl+/ : cheat-sheet of all shortcuts (Esc or Ctrl+/ again to close) ----
 
+  // [id, keys, description]. Each can be switched on/off from the cheat-sheet; the choice is remembered.
   const SHORTCUTS = [
-    ['Ctrl+E', 'Edit'], ['Ctrl+D', 'Done'], ['Ctrl+Shift+D', 'Discard'], ['Ctrl+P', 'Promote'],
-    ['Ctrl+C', 'Copy item ID (nothing selected)'], ['Ctrl+I', 'New item of current type'],
-    ['Ctrl+Shift+I', 'Open the ItemType'], ['Ctrl+Shift+S', 'Open search grid'],
-    ['Alt+Left / Alt+Right', 'Previous / next tab'], ['Alt+W', 'Close current tab'],
-    ['Ctrl+Shift+A', 'Open Nash (AML tool)'], ['Ctrl+/', 'This cheat-sheet']
+    ['edit', 'Ctrl+E', 'Edit'],
+    ['done', 'Ctrl+D', 'Done'],
+    ['discard', 'Ctrl+Shift+D', 'Discard'],
+    ['promote', 'Ctrl+P', 'Promote'],
+    ['copyid', 'Ctrl+C', 'Copy item ID (nothing selected)'],
+    ['newitem', 'Ctrl+I', 'New item of current type'],
+    ['itemtype', 'Ctrl+Shift+I', 'Open the ItemType'],
+    ['searchgrid', 'Ctrl+Shift+S', 'Open search grid'],
+    ['tabs', 'Alt+Left / Alt+Right', 'Previous / next tab'],
+    ['closetab', 'Alt+W', 'Close current tab'],
+    ['nash', 'Ctrl+Shift+A', 'Open Nash (AML tool)']
   ];
+
+  // Off until the user turns it on from the cheat-sheet.
+  const DEFAULT_OFF = { itemtype: true };
+  const PREFS_KEY = 'aras-shortcuts-prefs';
+
+  function storage() {
+    try { return window.top.localStorage; } catch (err) {}
+    try { return window.localStorage; } catch (err) {}
+    return null;
+  }
+
+  function loadPrefs() {
+    try { return JSON.parse(storage().getItem(PREFS_KEY)) || {}; } catch (err) { return {}; }
+  }
+
+  function isEnabled(id) {
+    const p = loadPrefs();
+    return Object.prototype.hasOwnProperty.call(p, id) ? !!p[id] : !DEFAULT_OFF[id];
+  }
+
+  function setEnabled(id, on) {
+    const p = loadPrefs();
+    p[id] = !!on;
+    try { storage().setItem(PREFS_KEY, JSON.stringify(p)); } catch (err) {}
+  }
 
   const HELP_ID = 'aras-shortcuts-help';
 
@@ -380,35 +412,41 @@
     box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);' +
       'display:flex;align-items:center;justify-content:center;font:13px sans-serif';
     const rows = SHORTCUTS.map(function (s) {
-      return '<tr><td style="padding:4px 16px 4px 0"><b>' + s[0] + '</b></td><td>' + s[1] + '</td></tr>';
-    }).join('');
+      return '<tr><td style="padding:4px 10px 4px 0"><input type="checkbox" data-id="' + s[0] + '"' +
+        (isEnabled(s[0]) ? ' checked' : '') + '></td><td style="padding:4px 16px 4px 0"><b>' + s[1] +
+        '</b></td><td>' + s[2] + '</td></tr>';
+    }).join('') + '<tr><td></td><td style="padding:4px 16px 4px 0"><b>Ctrl+/</b></td><td>This cheat-sheet</td></tr>';
     box.innerHTML = '<div style="background:#fff;color:#222;padding:18px 24px;border-radius:6px;' +
       'box-shadow:0 4px 24px rgba(0,0,0,.4)"><div style="font-size:15px;font-weight:bold;margin-bottom:8px">' +
       'Aras Power Shortcuts</div><table>' + rows + '</table>' +
-      '<div style="margin-top:8px;color:#777">Esc or click outside to close</div></div>';
+      '<div style="margin-top:8px;color:#777">Tick a shortcut to turn it on, untick to turn it off (saved automatically).<br>Esc or click outside to close</div></div>';
     box.addEventListener('click', function (ev) { if (ev.target === box) box.remove(); });
+    box.addEventListener('change', function (ev) {
+      const id = ev.target && ev.target.getAttribute && ev.target.getAttribute('data-id');
+      if (id) setEnabled(id, ev.target.checked);
+    });
     doc.body.appendChild(box);
   }
 
   function onKeyDown(e) {
     if (e.key === 'Escape' && helpOpen()) { e.preventDefault(); e.stopImmediatePropagation(); return closeHelp(); }
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-      if (e.key === 'ArrowLeft')  return switchTab(e, -1);
-      if (e.key === 'ArrowRight') return switchTab(e, 1);
-      if (isKey(e, 'w')) return closeTab(e);
+      if (e.key === 'ArrowLeft')  return isEnabled('tabs') && switchTab(e, -1);
+      if (e.key === 'ArrowRight') return isEnabled('tabs') && switchTab(e, 1);
+      if (isKey(e, 'w')) return isEnabled('closetab') && closeTab(e);
       return;
     }
     if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) return toggleHelp(e);
-    if (e.ctrlKey && !e.altKey && !e.metaKey && e.shiftKey && isKey(e, 'a')) return openNash(e);
+    if (e.ctrlKey && !e.altKey && !e.metaKey && e.shiftKey && isKey(e, 'a')) return isEnabled('nash') && openNash(e);
     if (!e.ctrlKey || e.altKey || e.metaKey) return;
-    if (isKey(e, 'e') && !e.shiftKey) return run(e, 'edit');
-    if (isKey(e, 'd') && !e.shiftKey) return run(e, 'done');
-    if (isKey(e, 'd') &&  e.shiftKey) return run(e, 'discard');
-    if (isKey(e, 'p') && !e.shiftKey) return run(e, 'promote');
-    if (isKey(e, 'c') && !e.shiftKey) return copyItemId(e);
-    if (isKey(e, 'i') && !e.shiftKey) return newItem(e);
-    if (isKey(e, 'i') &&  e.shiftKey) return openItemType(e);
-    if (isKey(e, 's') &&  e.shiftKey) return openSearchGrid(e);
+    if (isKey(e, 'e') && !e.shiftKey) return isEnabled('edit') && run(e, 'edit');
+    if (isKey(e, 'd') && !e.shiftKey) return isEnabled('done') && run(e, 'done');
+    if (isKey(e, 'd') &&  e.shiftKey) return isEnabled('discard') && run(e, 'discard');
+    if (isKey(e, 'p') && !e.shiftKey) return isEnabled('promote') && run(e, 'promote');
+    if (isKey(e, 'c') && !e.shiftKey) return isEnabled('copyid') && copyItemId(e);
+    if (isKey(e, 'i') && !e.shiftKey) return isEnabled('newitem') && newItem(e);
+    if (isKey(e, 'i') &&  e.shiftKey) return isEnabled('itemtype') && openItemType(e);
+    if (isKey(e, 's') &&  e.shiftKey) return isEnabled('searchgrid') && openSearchGrid(e);
   }
 
   window.addEventListener('keydown', onKeyDown, true);

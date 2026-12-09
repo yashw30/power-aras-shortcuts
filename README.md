@@ -15,6 +15,6 @@ Tampermonkey userscript with keyboard shortcuts for any Aras Innovator client.
 | Alt+Left / Alt+Right | Previous / next Aras tab |
 | Alt+W | Close current tab (Ctrl+W is reserved by the browser) |
 | Ctrl+Shift+A | Open the Nash AML tool in a new browser tab |
-| Ctrl+/ | Show a cheat-sheet of all shortcuts (Esc closes) |
+| Ctrl+/ | Cheat-sheet where each shortcut can be switched on or off (saved in the browser; Ctrl+Shift+I is off by default) |
 
 Install: add `aras-shortcuts.user.js` (a small loader) in Tampermonkey. It fetches `output/compiled.js` from this repo, so edit that file to change behaviour. Only acts on pages whose top URL contains `/Client/`.
