@@ -12,7 +12,7 @@ Tampermonkey userscript with keyboard shortcuts for any Aras Innovator client.
 | Ctrl+I | New item of current ItemType |
 | Ctrl+Shift+S | Open search grid of current ItemType |
 | Ctrl+Shift+I | Open the ItemType definition of the current item / search grid (e.g. Part) |
-| Alt+Left / Alt+Right | Previous / next Aras tab |
+| Ctrl+Left / Ctrl+Right | Previous / next Aras tab (not while typing in a text box) |
 | Alt+W | Close current tab (Ctrl+W is reserved by the browser) |
 | Ctrl+Shift+A | Open the Nash AML tool in a new browser tab |
 | Ctrl+/ | Cheat-sheet where each shortcut can be switched on or off (saved in the browser; Ctrl+Shift+I is off by default) |
