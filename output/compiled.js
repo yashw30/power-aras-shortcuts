@@ -86,13 +86,24 @@
   // ---- Ctrl+C: copy the open item's ID (only when no text is selected) ----
 
   // Is the user copying real text? Then leave the browser's normal copy alone.
+  // Checks every frame (the form usually lives in a nested iframe), not just this one.
   function hasTextSelection() {
-    const sel = window.getSelection && window.getSelection();
-    if (sel && String(sel).length > 0) return true;
-    const a = document.activeElement;
-    if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') &&
-        typeof a.selectionStart === 'number' && a.selectionStart !== a.selectionEnd) return true;
-    return false;
+    const seen = [];
+    function check(w) {
+      try {
+        if (!w || seen.indexOf(w) !== -1) return false;
+        seen.push(w);
+        const sel = w.getSelection && w.getSelection();
+        if (sel && String(sel).length > 0) return true;
+        let a = w.document.activeElement;
+        // descend through nested active elements (e.g. an iframe holding the focused input)
+        if (a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') &&
+            typeof a.selectionStart === 'number' && a.selectionStart !== a.selectionEnd) return true;
+        for (let i = 0; i < w.frames.length; i++) if (check(w.frames[i])) return true;
+      } catch (e) {}
+      return false;
+    }
+    return check(window.top) || check(window);
   }
 
   function idFromWindow(w) {
@@ -248,6 +259,23 @@
     tabs.openSearch(typeId);
   }
 
+  // ---- Ctrl+Shift+I: open the ItemType definition of the current item / search grid ----
+
+  function openItemType(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    const target = findItemTarget();
+    const a = findWindowWith('aras', function (x) {
+      return typeof x.getItemTypeId === 'function' && typeof x.uiShowItem === 'function';
+    });
+    if (!target || !a) return;
+    const typeId = a.getItemTypeId(target.type);
+    if (!typeId) return;
+    console.log('[aras-shortcuts] open ItemType', target.type);
+    a.uiShowItem('ItemType', typeId);
+  }
+
   // Physical key code when the browser provides it; otherwise the typed character.
   function isKey(e, letter) {
     if (e.code) return e.code === 'Key' + letter.toUpperCase();
@@ -262,6 +290,7 @@
     if (isKey(e, 'p') && !e.shiftKey) return run(e, 'promote');
     if (isKey(e, 'c') && !e.shiftKey) return copyItemId(e);
     if (isKey(e, 'i') && !e.shiftKey) return newItem(e);
+    if (isKey(e, 'i') &&  e.shiftKey) return openItemType(e);
     if (isKey(e, 's') &&  e.shiftKey) return openSearchGrid(e);
   }
 
