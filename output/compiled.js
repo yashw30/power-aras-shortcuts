@@ -334,6 +334,46 @@
   }
 
 
+  // ---- Alt+Left / Alt+Right: previous / next RELATIONSHIP tab of the open item ----
+
+  function isShown(el) { return el.offsetParent !== null || el.getClientRects().length > 0; }
+
+  // The relationship tabs (BOM, Documents, ...) sit in the item window's relationship accordion,
+  // in a frame below the top window. The form's own tab ("Part") is a different tab list.
+  function findRelTabs() {
+    const seen = [];
+    let found = null;
+    (function walk(w) {
+      try {
+        if (!w || found || seen.indexOf(w) !== -1) return;
+        seen.push(w);
+        if (w !== window.top) {
+          const tabs = Array.prototype.filter.call(
+            w.document.querySelectorAll('.aras-item-view__relationship-accordion [role="tab"]'), isShown);
+          if (tabs.length > 1) { found = tabs; return; }
+        }
+        for (let i = 0; i < w.frames.length; i++) walk(w.frames[i]);
+      } catch (err) {}
+    })(window.top);
+    return found;
+  }
+
+  function switchRelTab(e, step) {
+    const tabs = findRelTabs();
+    if (!tabs) return;
+    let cur = -1;
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i].getAttribute('aria-selected') === 'true' || /(active|selected)/.test(tabs[i].className)) { cur = i; break; }
+    }
+    if (cur < 0) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const next = tabs[(cur + step + tabs.length) % tabs.length];
+    console.log('[aras-shortcuts] relationship tab ->', (next.textContent || '').trim());
+    next.click();
+  }
+
+
   // ---- Ctrl+Shift+A: open the Nash (AML) tool in a new browser tab ----
 
   function openNash(e) {
@@ -363,6 +403,7 @@
     ['itemtype', 'Ctrl+Shift+I', 'Open the ItemType'],
     ['searchgrid', 'Ctrl+Shift+S', 'Open search grid'],
     ['tabs', 'Ctrl+Left / Ctrl+Right', 'Previous / next tab'],
+    ['reltabs', 'Alt+Left / Alt+Right', 'Previous / next relationship tab'],
     ['closetab', 'Alt+W', 'Close current tab'],
     ['nash', 'Ctrl+Shift+A', 'Open Nash (AML tool)']
   ];
@@ -435,6 +476,8 @@
   function onKeyDown(e) {
     if (e.key === 'Escape' && helpOpen()) { e.preventDefault(); e.stopImmediatePropagation(); return closeHelp(); }
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (e.key === 'ArrowLeft')  return isEnabled('reltabs') && switchRelTab(e, -1);
+      if (e.key === 'ArrowRight') return isEnabled('reltabs') && switchRelTab(e, 1);
       if (isKey(e, 'w')) return isEnabled('closetab') && closeTab(e);
       return;
     }
