@@ -282,7 +282,124 @@
     return (e.key || '').toLowerCase() === letter;
   }
 
+  // ---- Alt+Left / Alt+Right: previous / next Aras tab; Alt+W: close current tab ----
+
+  function tabList() {
+    try {
+      const doc = window.top.document;
+      const tabs = Array.prototype.filter.call(doc.querySelectorAll('[role="tab"]'), function (t) {
+        return t.offsetParent !== null || t.getClientRects().length > 0;
+      });
+      return { doc: doc, tabs: tabs };
+    } catch (err) { return { doc: null, tabs: [] }; }
+  }
+
+  function currentTabIndex(tabs) {
+    for (let i = 0; i < tabs.length; i++) {
+      if (tabs[i].getAttribute('aria-selected') === 'true' || tabs[i].classList.contains('active') ||
+          tabs[i].classList.contains('selected')) return i;
+    }
+    return -1;
+  }
+
+  function switchTab(e, step) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const t = tabList();
+    if (t.tabs.length < 2) return;
+    const cur = currentTabIndex(t.tabs);
+    const next = t.tabs[(cur + step + t.tabs.length) % t.tabs.length];
+    console.log('[aras-shortcuts] switch tab ->', (next.textContent || '').trim());
+    next.click();
+  }
+
+  // Ctrl+W is reserved by the browser (a page cannot override it), so closing uses Alt+W.
+  function closeTab(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    const t = tabList();
+    const cur = currentTabIndex(t.tabs);
+    if (cur < 0) return;
+    const tab = t.tabs[cur];
+    const closeBtn = tab.querySelector('[class*="close" i], [data-id*="close" i], [title*="close" i], [aria-label*="close" i]');
+    if (closeBtn) {
+      console.log('[aras-shortcuts] close tab', (tab.textContent || '').trim());
+      closeBtn.click();
+    }
+  }
+
+
+  // ---- Ctrl+Shift+A: open the Nash (AML) tool in a new browser tab ----
+
+  function openNash(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    try {
+      const loc = window.top.location;
+      const base = loc.pathname.replace(/\/Client\/.*$/i, '');
+      const url = loc.origin + base + '/Client/scripts/nash.aspx';
+      console.log('[aras-shortcuts] open Nash', url);
+      window.open(url, '_blank');
+    } catch (err) {}
+  }
+
+
+  // ---- Ctrl+/ : cheat-sheet of all shortcuts (Esc or Ctrl+/ again to close) ----
+
+  const SHORTCUTS = [
+    ['Ctrl+E', 'Edit'], ['Ctrl+D', 'Done'], ['Ctrl+Shift+D', 'Discard'], ['Ctrl+P', 'Promote'],
+    ['Ctrl+C', 'Copy item ID (nothing selected)'], ['Ctrl+I', 'New item of current type'],
+    ['Ctrl+Shift+I', 'Open the ItemType'], ['Ctrl+Shift+S', 'Open search grid'],
+    ['Alt+Left / Alt+Right', 'Previous / next tab'], ['Alt+W', 'Close current tab'],
+    ['Ctrl+Shift+A', 'Open Nash (AML tool)'], ['Ctrl+/', 'This cheat-sheet']
+  ];
+
+  const HELP_ID = 'aras-shortcuts-help';
+
+  function helpDoc() {
+    try { return window.top.document; } catch (err) { return document; }
+  }
+
+  function helpOpen() { return !!helpDoc().getElementById(HELP_ID); }
+
+  function closeHelp() {
+    const el = helpDoc().getElementById(HELP_ID);
+    if (el) el.remove();
+  }
+
+  function toggleHelp(e) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.repeat) return;
+    if (helpOpen()) { closeHelp(); return; }
+    const doc = helpDoc();
+    const box = doc.createElement('div');
+    box.id = HELP_ID;
+    box.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.45);' +
+      'display:flex;align-items:center;justify-content:center;font:13px sans-serif';
+    const rows = SHORTCUTS.map(function (s) {
+      return '<tr><td style="padding:4px 16px 4px 0"><b>' + s[0] + '</b></td><td>' + s[1] + '</td></tr>';
+    }).join('');
+    box.innerHTML = '<div style="background:#fff;color:#222;padding:18px 24px;border-radius:6px;' +
+      'box-shadow:0 4px 24px rgba(0,0,0,.4)"><div style="font-size:15px;font-weight:bold;margin-bottom:8px">' +
+      'Aras Power Shortcuts</div><table>' + rows + '</table>' +
+      '<div style="margin-top:8px;color:#777">Esc or click outside to close</div></div>';
+    box.addEventListener('click', function (ev) { if (ev.target === box) box.remove(); });
+    doc.body.appendChild(box);
+  }
+
   function onKeyDown(e) {
+    if (e.key === 'Escape' && helpOpen()) { e.preventDefault(); e.stopImmediatePropagation(); return closeHelp(); }
+    if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      if (e.key === 'ArrowLeft')  return switchTab(e, -1);
+      if (e.key === 'ArrowRight') return switchTab(e, 1);
+      if (isKey(e, 'w')) return closeTab(e);
+      return;
+    }
+    if (e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && (e.code === 'Slash' || e.key === '/')) return toggleHelp(e);
+    if (e.ctrlKey && !e.altKey && !e.metaKey && e.shiftKey && isKey(e, 'a')) return openNash(e);
     if (!e.ctrlKey || e.altKey || e.metaKey) return;
     if (isKey(e, 'e') && !e.shiftKey) return run(e, 'edit');
     if (isKey(e, 'd') && !e.shiftKey) return run(e, 'done');

@@ -3,9 +3,9 @@
 // @namespace   aras-power-shortcuts
 // @match       *://*/*
 // @grant       none
-// @version     1.1
+// @version     1.2
 // @author      Yash Warunkshe
-// @description Keyboard shortcuts for Aras: Ctrl+E Edit, Ctrl+D Done, Ctrl+Shift+D Discard, Ctrl+P Promote, Ctrl+C copy item ID, Ctrl+I new item, Ctrl+Shift+S search grid, Ctrl+Shift+I open ItemType
+// @description Keyboard shortcuts for Aras: Ctrl+E Edit, Ctrl+D Done, Ctrl+Shift+D Discard, Ctrl+P Promote, Ctrl+C copy item ID, Ctrl+I new item, Ctrl+Shift+S search grid, Ctrl+Shift+I open ItemType, Alt+Left/Right switch tab, Alt+W close tab, Ctrl+Shift+A Nash, Ctrl+/ cheat-sheet
 // ==/UserScript==
 
 setTimeout(
